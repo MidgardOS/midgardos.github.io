@@ -1,2 +1,5 @@
 # don't commit build artifacts
 **/src/geturl/geturl
+
+# don't commit database files
+automation/db/*.db
