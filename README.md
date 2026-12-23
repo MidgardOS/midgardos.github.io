@@ -2,6 +2,8 @@
 
 A website documenting the creation of the MidgardOS distribution and its design.
 
+[MidgardOS Documentation](https://midgardos.github.io)
+
 ## Related Projects
 
 - [PkgCtl](https://github.com/greeneg/pkgctl)
