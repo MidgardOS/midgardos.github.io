@@ -3,3 +3,6 @@
 
 # don't commit database files
 automation/db/*.db
+
+# createvm build artifacts
+**/automation/cmd/createvm/createvm
