@@ -69,13 +69,15 @@ func buildVirtInstallCmd(opts vmOptions) (*exec.Cmd, error) {
 	rootDisk, storageDisk := opts.diskPaths()
 	extraArgs := fmt.Sprintf("%s console=ttyS0,115200n8 console=tty0", kernelArg)
 
+	// Unlike virtio/scsi, libvirt requires an explicit, non-empty "serial"
+	// for NVMe controllers; derive one from the VM name so it's unique.
 	args := []string{
 		"--name", opts.name,
 		"--memory", fmt.Sprintf("%d", opts.memoryMiB),
 		"--vcpus", fmt.Sprintf("%d", opts.cpus),
 		"--os-variant", opts.osVariant,
-		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme", rootDisk, opts.rootDiskSize),
-		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme", storageDisk, opts.storageDiskSize),
+		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s-root", rootDisk, opts.rootDiskSize, opts.name),
+		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s-storage", storageDisk, opts.storageDiskSize, opts.name),
 		"--network", networkArg(opts.network),
 		"--boot", "uefi",
 		"--graphics", "none",
