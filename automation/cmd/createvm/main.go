@@ -53,6 +53,9 @@ Optional flags:
 	                        shutdown (default 60; 0 disables the timeout).
 	--disk-dir              Directory holding the root/storage qcow2 disk images
 	                        (default /var/lib/libvirt/images).
+	--attach-console        After the VM is created, attach an interactive serial console
+	                        (via virsh console) to watch the installer live, for debugging.
+	                        Requires an interactive terminal; ignored with a warning otherwise.
 	--help, -h              Show help message for the create VM command
 	--version, -v           Show version information for the create VM command
 */
@@ -76,6 +79,7 @@ func main() {
 		installTimeout     uint
 		osVariant          string
 		diskDir            string
+		attachConsole      bool
 		showHelp           bool
 		showVersion        bool
 	)
@@ -98,6 +102,7 @@ func main() {
 	pflag.UintVar(&installTimeout, "install-timeout", 60, "Minutes to wait for installation to complete before forcing shutdown (0 disables)")
 	pflag.StringVar(&osVariant, "os-variant", "", "Target libvirt/osinfo OS variant (e.g. fedora39, opensuse-tumbleweed)")
 	pflag.StringVar(&diskDir, "disk-dir", "/var/lib/libvirt/images", "Directory holding the root/storage qcow2 disk images")
+	pflag.BoolVar(&attachConsole, "attach-console", false, "After the VM is created, attach an interactive serial console to watch the installer live (requires a TTY)")
 	pflag.BoolVarP(&showHelp, "help", "h", false, "Show help message for the create VM command")
 	pflag.BoolVarP(&showVersion, "version", "v", false, "Show version information for the create VM command")
 	if err := pflag.CommandLine.MarkDeprecated("kickstart-file", "use --answer-file instead"); err != nil {
@@ -226,6 +231,16 @@ func main() {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(installTimeout)*time.Minute)
 		defer cancel()
+	}
+
+	var console *consoleWatcher
+	if attachConsole {
+		if !isInteractive() {
+			fmt.Fprintln(os.Stderr, "createvm: warning: --attach-console requires an interactive terminal; skipping")
+		} else {
+			console = startConsoleWatcher(ctx, name, 5*time.Second)
+			defer console.Stop()
+		}
 	}
 
 	if err := runInstall(ctx, srv, installCmd); err != nil {
