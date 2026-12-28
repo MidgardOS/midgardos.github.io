@@ -79,8 +79,8 @@ func TestBuildVirtInstallCmd(t *testing.T) {
 		"--memory 4096",
 		"--vcpus 2",
 		"--os-variant fedora39",
-		"path=/var/lib/libvirt/images/test-vm-root.qcow2,size=40,format=qcow2,bus=nvme,serial=test-vm-root",
-		"path=/var/lib/libvirt/images/test-vm-storage.qcow2,size=100,format=qcow2,bus=nvme,serial=test-vm-storage",
+		"path=/var/lib/libvirt/images/test-vm-root.qcow2,size=40,format=qcow2,bus=nvme,serial=test-vm-nvme0",
+		"path=/var/lib/libvirt/images/test-vm-storage.qcow2,size=100,format=qcow2,bus=nvme,serial=test-vm-nvme0",
 		"--network network=default,model=virtio",
 		"--boot uefi",
 		"--graphics none",
@@ -88,6 +88,7 @@ func TestBuildVirtInstallCmd(t *testing.T) {
 		"--wait -1",
 		"--location /tmp/fedora.iso",
 		"inst.ks=http://192.168.122.1:8080/ks.cfg",
+		"inst.text",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("virt-install args missing %q; got: %s", want, joined)
@@ -100,6 +101,54 @@ func TestBuildVirtInstallCmd(t *testing.T) {
 	}
 	if storageDisk != "/var/lib/libvirt/images/test-vm-storage.qcow2" {
 		t.Errorf("diskPaths() storage = %q, want %q", storageDisk, "/var/lib/libvirt/images/test-vm-storage.qcow2")
+	}
+}
+
+func TestBuildVirtInstallCmdNVMeDisksShareControllerSerial(t *testing.T) {
+	// libvirt requires every disk on an NVMe controller to share that
+	// controller's serial; since virt-install places both disks on the
+	// same auto-assigned NVMe controller, distinct per-disk serials fail
+	// with "Conflicting NVME disk serial number" at domain-define time.
+	opts := vmOptions{
+		name:            "test-vm",
+		memoryMiB:       4096,
+		cpus:            2,
+		rootDiskSize:    40,
+		storageDiskSize: 100,
+		network:         "network=default",
+		osVariant:       "fedora39",
+		diskDir:         "/var/lib/libvirt/images",
+		isoPath:         "/tmp/fedora.iso",
+		installMethod:   "anaconda",
+		answerFileURL:   "http://192.168.122.1:8080/ks.cfg",
+	}
+
+	cmd, err := buildVirtInstallCmd(opts)
+	if err != nil {
+		t.Fatalf("buildVirtInstallCmd returned error: %v", err)
+	}
+
+	var serials []string
+	for i, arg := range cmd.Args {
+		if arg != "--disk" || i+1 >= len(cmd.Args) {
+			continue
+		}
+		diskArg := cmd.Args[i+1]
+		for _, part := range strings.Split(diskArg, ",") {
+			if key, value, ok := strings.Cut(part, "="); ok && key == "serial" {
+				serials = append(serials, value)
+			}
+		}
+	}
+
+	if len(serials) != 2 {
+		t.Fatalf("expected 2 disk serials, got %d: %v", len(serials), serials)
+	}
+	if serials[0] == "" {
+		t.Fatal("disk serial must not be empty")
+	}
+	if serials[0] != serials[1] {
+		t.Fatalf("disk serials must match (same NVMe controller): got %q and %q", serials[0], serials[1])
 	}
 }
 

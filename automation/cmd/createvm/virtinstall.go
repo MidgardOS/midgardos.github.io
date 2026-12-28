@@ -35,9 +35,9 @@ func (opts vmOptions) diskPaths() (rootDisk, storageDisk string) {
 func installerKernelArg(installMethod, answerFileURL string) (string, error) {
 	switch installMethod {
 	case "anaconda":
-		return "inst.ks=" + answerFileURL, nil
+		return "inst.text inst.ks=" + answerFileURL, nil
 	case "autoyast":
-		return "autoyast=" + answerFileURL, nil
+		return "textmode=1 autoyast=" + answerFileURL, nil
 	default:
 		return "", fmt.Errorf("unsupported install method %q", installMethod)
 	}
@@ -70,14 +70,19 @@ func buildVirtInstallCmd(opts vmOptions) (*exec.Cmd, error) {
 	extraArgs := fmt.Sprintf("%s console=ttyS0,115200n8 console=tty0", kernelArg)
 
 	// Unlike virtio/scsi, libvirt requires an explicit, non-empty "serial"
-	// for NVMe controllers; derive one from the VM name so it's unique.
+	// for NVMe controllers. Both disks here land on the same auto-assigned
+	// NVMe controller (as separate namespaces), and libvirt requires every
+	// disk on a controller to share that controller's serial, so both
+	// --disk entries must use the identical value, not one each.
+	nvmeSerial := opts.name + "-nvme0"
+
 	args := []string{
 		"--name", opts.name,
 		"--memory", fmt.Sprintf("%d", opts.memoryMiB),
 		"--vcpus", fmt.Sprintf("%d", opts.cpus),
 		"--os-variant", opts.osVariant,
-		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s-root", rootDisk, opts.rootDiskSize, opts.name),
-		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s-storage", storageDisk, opts.storageDiskSize, opts.name),
+		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s", rootDisk, opts.rootDiskSize, nvmeSerial),
+		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=nvme,serial=%s", storageDisk, opts.storageDiskSize, nvmeSerial),
 		"--network", networkArg(opts.network),
 		"--boot", "uefi",
 		"--graphics", "none",
