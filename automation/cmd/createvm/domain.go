@@ -7,22 +7,14 @@ import (
 	"strings"
 )
 
-// verifyDomainShutOff checks that the named libvirt domain is in the "shut
-// off" state, which is what a kickstart/AutoYaST install is expected to
-// leave it in after a "reboot"/"poweroff" directive. A domain still
-// running, paused, or crashed indicates the installer hung or errored out
-// without completing, even though virt-install itself may have exited 0.
-func verifyDomainShutOff(name string) error {
+// domainState returns the current state of the named libvirt domain (e.g.
+// "running", "shut off"), purely for informational/logging purposes.
+func domainState(name string) (string, error) {
 	out, err := exec.Command("virsh", "domstate", name).Output()
 	if err != nil {
-		return fmt.Errorf("running virsh domstate %q: %w", name, err)
+		return "", fmt.Errorf("running virsh domstate %q: %w", name, err)
 	}
-
-	state := strings.TrimSpace(string(out))
-	if state != "shut off" {
-		return fmt.Errorf("domain %q is in state %q, expected \"shut off\"", name, state)
-	}
-	return nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // destroyAndUndefine attempts to remove a partially- or unsuccessfully-

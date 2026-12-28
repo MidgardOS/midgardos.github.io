@@ -12,8 +12,8 @@ func TestInstallerKernelArg(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{"anaconda", "http://192.168.122.1:8080/ks.cfg", "inst.ks=http://192.168.122.1:8080/ks.cfg", false},
-		{"autoyast", "http://192.168.122.1:8080/autoinst.xml", "autoyast=http://192.168.122.1:8080/autoinst.xml", false},
+		{"anaconda", "http://192.168.122.1:8080/ks.cfg", "inst.text inst.ks=http://192.168.122.1:8080/ks.cfg", false},
+		{"autoyast", "http://192.168.122.1:8080/autoinst.xml", "textmode=1 autoyast=http://192.168.122.1:8080/autoinst.xml", false},
 		{"bogus", "http://example.com/x", "", true},
 	}
 
@@ -52,6 +52,22 @@ func TestNetworkArg(t *testing.T) {
 	}
 }
 
+func TestGraphicsArg(t *testing.T) {
+	cases := []struct {
+		graphicsType, bindAddr, want string
+	}{
+		{"vnc", "192.168.122.1", "vnc,listen=192.168.122.1"},
+		{"spice", "127.0.0.1", "spice,listen=127.0.0.1"},
+	}
+
+	for _, c := range cases {
+		got := graphicsArg(c.graphicsType, c.bindAddr)
+		if got != c.want {
+			t.Fatalf("graphicsArg(%q, %q) = %q, want %q", c.graphicsType, c.bindAddr, got, c.want)
+		}
+	}
+}
+
 func TestBuildVirtInstallCmd(t *testing.T) {
 	opts := vmOptions{
 		name:            "test-vm",
@@ -65,6 +81,8 @@ func TestBuildVirtInstallCmd(t *testing.T) {
 		isoPath:         "/tmp/fedora.iso",
 		installMethod:   "anaconda",
 		answerFileURL:   "http://192.168.122.1:8080/ks.cfg",
+		graphicsType:    "vnc",
+		bindAddr:        "192.168.122.1",
 	}
 
 	cmd, err := buildVirtInstallCmd(opts)
@@ -83,7 +101,8 @@ func TestBuildVirtInstallCmd(t *testing.T) {
 		"path=/var/lib/libvirt/images/test-vm-storage.qcow2,size=100,format=qcow2,bus=nvme,serial=test-vm-nvme0",
 		"--network network=default,model=virtio",
 		"--boot uefi",
-		"--graphics none",
+		"--graphics vnc,listen=192.168.122.1",
+		"--console pty,target_type=serial",
 		"--noautoconsole",
 		"--wait -1",
 		"--location /tmp/fedora.iso",

@@ -1,5 +1,5 @@
 --
--- File generated with SQLiteStudio v3.4.4 on Wed Dec 23 15:02:07 2026
+-- File generated with SQLiteStudio v3.4.4 on Sun Dec 27 23:27:24 2026
 --
 -- Text encoding used: UTF-8
 --
@@ -46,29 +46,58 @@ CREATE TABLE IF NOT EXISTS PkgDependencies (
 DROP TABLE IF EXISTS Pkgs;
 
 CREATE TABLE IF NOT EXISTS Pkgs (
-    Id                        INTEGER PRIMARY KEY AUTOINCREMENT
-                                      UNIQUE
-                                      NOT NULL,
-    PkgName                   STRING  NOT NULL,
-    PkgVersion                STRING  NOT NULL,
-    PkgBuildNumber            INTEGER NOT NULL,
-    PkgLicense                INTEGER REFERENCES Licenses (Id) 
-                                      NOT NULL,
-    PkgSummary                STRING  NOT NULL,
-    PkgType                   INTEGER REFERENCES PkgTypes (Id) 
-                                      NOT NULL,
-    PkgState                  INTEGER REFERENCES States (Id) 
-                                      NOT NULL
-                                      DEFAULT (1),
-    PkgInstallStage           INTEGER REFERENCES Stages (Id) 
-                                      NOT NULL,
-    PkgUnpackScriptlet        STRING,
-    PkgPatchingScriptlet      STRING,
-    PkgConfigurationScriptlet STRING,
-    PkgCompilationScriptlet   STRING,
-    PkgTestScriptlet          STRING,
-    PkgInstallScriptlet       STRING,
-    PkgPostInstallScriptlet   STRING
+    Id                                   INTEGER PRIMARY KEY AUTOINCREMENT
+                                                 UNIQUE
+                                                 NOT NULL,
+    PkgName                              STRING  NOT NULL,
+    PkgVersion                           STRING  NOT NULL,
+    PkgBuildNumber                       INTEGER NOT NULL,
+    PkgLicense                           INTEGER REFERENCES Licenses (Id) 
+                                                 NOT NULL,
+    PkgSummary                           STRING  NOT NULL,
+    PkgDescription                       TEXT    NOT NULL,
+    PkgType                              INTEGER REFERENCES PkgTypes (Id) 
+                                                 NOT NULL,
+    PkgState                             INTEGER REFERENCES States (Id) 
+                                                 NOT NULL
+                                                 DEFAULT (1),
+    PkgInstallStage                      INTEGER REFERENCES Stages (Id) 
+                                                 NOT NULL,
+    PkgPreScriptletInterpreter           STRING  DEFAULT [/bin/bash]
+                                                 NOT NULL,
+    PkgPreRunElevated                    BOOLEAN DEFAULT (FALSE) 
+                                                 NOT NULL,
+    PkgPreScriptlet                      STRING,
+    PkgPatchingScriptletInterpreter      STRING  DEFAULT [/bin/bash]
+                                                 NOT NULL,
+    PkgPatchingRunElevated               BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgPatchingScriptlet                 STRING,
+    PkgConfigurationScriptletInterpreter STRING  NOT NULL
+                                                 DEFAULT [/bin/bash],
+    PkgConfigurationRunElevated          BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgConfigurationScriptlet            STRING,
+    PkgCompilationScriptletInterpreter   STRING  NOT NULL
+                                                 DEFAULT [/bin/bash],
+    PkgCompilationRunElevated            BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgCompilationScriptlet              STRING,
+    PkgTestScriptletInterpreter          STRING  NOT NULL
+                                                 DEFAULT [/bin/bash],
+    PkgTestRunElevated                   BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgTestScriptlet                     STRING,
+    PkgInstallScriptletInterpreter       STRING  NOT NULL
+                                                 DEFAULT [/bin/bash],
+    PkgInstallRunElevated                BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgInstallScriptlet                  STRING,
+    PkgPostInstallScriptletInterpreter   STRING  NOT NULL
+                                                 DEFAULT [/bin/bash],
+    PkgPostInstallRunElevated            BOOLEAN NOT NULL
+                                                 DEFAULT (FALSE),
+    PkgPostInstallScriptlet              STRING
 );
 
 INSERT INTO Pkgs (
@@ -78,15 +107,30 @@ INSERT INTO Pkgs (
                      PkgBuildNumber,
                      PkgLicense,
                      PkgSummary,
+                     PkgDescription,
                      PkgType,
                      PkgState,
                      PkgInstallStage,
-                     PkgUnpackScriptlet,
+                     PkgPreScriptletInterpreter,
+                     PkgPreRunElevated,
+                     PkgPreScriptlet,
+                     PkgPatchingScriptletInterpreter,
+                     PkgPatchingRunElevated,
                      PkgPatchingScriptlet,
+                     PkgConfigurationScriptletInterpreter,
+                     PkgConfigurationRunElevated,
                      PkgConfigurationScriptlet,
+                     PkgCompilationScriptletInterpreter,
+                     PkgCompilationRunElevated,
                      PkgCompilationScriptlet,
+                     PkgTestScriptletInterpreter,
+                     PkgTestRunElevated,
                      PkgTestScriptlet,
+                     PkgInstallScriptletInterpreter,
+                     PkgInstallRunElevated,
                      PkgInstallScriptlet,
+                     PkgPostInstallScriptletInterpreter,
+                     PkgPostInstallRunElevated,
                      PkgPostInstallScriptlet
                  )
                  VALUES (
@@ -96,15 +140,30 @@ INSERT INTO Pkgs (
                      0,
                      1,
                      'NONE',
+                     'NONE',
                      1,
                      9,
                      1,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL,
+                     '/bin/bash',
+                     0,
                      NULL
                  );
 

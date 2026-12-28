@@ -53,9 +53,10 @@ Optional flags:
 	                        shutdown (default 60; 0 disables the timeout).
 	--disk-dir              Directory holding the root/storage qcow2 disk images
 	                        (default /var/lib/libvirt/images).
-	--attach-console        After the VM is created, attach an interactive serial console
-	                        (via virsh console) to watch the installer live, for debugging.
-	                        Requires an interactive terminal; ignored with a warning otherwise.
+	--graphics-type         Graphics backend for the VM's display: "vnc" or "spice" (default vnc).
+	--attach-console        Once the VM is created, print the VNC/SPICE connection URI (via
+	                        virsh domdisplay) so the installer can be watched live with a
+	                        VNC/SPICE client, for debugging. Does not require a TTY.
 	--help, -h              Show help message for the create VM command
 	--version, -v           Show version information for the create VM command
 */
@@ -79,6 +80,7 @@ func main() {
 		installTimeout     uint
 		osVariant          string
 		diskDir            string
+		graphicsType       string
 		attachConsole      bool
 		showHelp           bool
 		showVersion        bool
@@ -102,7 +104,8 @@ func main() {
 	pflag.UintVar(&installTimeout, "install-timeout", 60, "Minutes to wait for installation to complete before forcing shutdown (0 disables)")
 	pflag.StringVar(&osVariant, "os-variant", "", "Target libvirt/osinfo OS variant (e.g. fedora39, opensuse-tumbleweed)")
 	pflag.StringVar(&diskDir, "disk-dir", "/var/lib/libvirt/images", "Directory holding the root/storage qcow2 disk images")
-	pflag.BoolVar(&attachConsole, "attach-console", false, "After the VM is created, attach an interactive serial console to watch the installer live (requires a TTY)")
+	pflag.StringVar(&graphicsType, "graphics-type", "vnc", "Graphics backend for the VM's display: vnc or spice")
+	pflag.BoolVar(&attachConsole, "attach-console", false, "Once the VM is created, print the VNC/SPICE connection URI to watch the installer live")
 	pflag.BoolVarP(&showHelp, "help", "h", false, "Show help message for the create VM command")
 	pflag.BoolVarP(&showVersion, "version", "v", false, "Show version information for the create VM command")
 	if err := pflag.CommandLine.MarkDeprecated("kickstart-file", "use --answer-file instead"); err != nil {
@@ -126,6 +129,15 @@ func main() {
 		os.Exit(0)
 	}
 
+	if pflag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "createvm: unexpected positional argument(s): %v\n", pflag.Args())
+		fmt.Fprintln(os.Stderr, "createvm: this usually means a flag was passed with a single dash (e.g. -name) instead of --name or -n;")
+		fmt.Fprintln(os.Stderr, "createvm: single-dash multi-letter options are parsed as shorthand clusters, not long names.")
+		fmt.Fprintln(os.Stderr)
+		pflag.Usage()
+		os.Exit(2)
+	}
+
 	if answerFile == "" {
 		answerFile = kickstartFileAlias
 	}
@@ -133,6 +145,13 @@ func main() {
 	installMethod = strings.ToLower(strings.TrimSpace(installMethod))
 	if installMethod != "" && installMethod != "anaconda" && installMethod != "autoyast" {
 		fmt.Fprintf(os.Stderr, "createvm: invalid --install-method %q (must be \"anaconda\" or \"autoyast\")\n\n", installMethod)
+		pflag.Usage()
+		os.Exit(2)
+	}
+
+	graphicsType = strings.ToLower(strings.TrimSpace(graphicsType))
+	if graphicsType != "vnc" && graphicsType != "spice" {
+		fmt.Fprintf(os.Stderr, "createvm: invalid --graphics-type %q (must be \"vnc\" or \"spice\")\n\n", graphicsType)
 		pflag.Usage()
 		os.Exit(2)
 	}
@@ -175,6 +194,11 @@ func main() {
 		os.Exit(2)
 	}
 
+	if _, err := os.Stat(answerFile); err != nil {
+		fmt.Fprintf(os.Stderr, "createvm: answer file %q not found: %v\n", answerFile, err)
+		os.Exit(1)
+	}
+
 	isoPath, err := resolveISO(iso, isoURL, isoCacheDir, isoSHA256)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "createvm: %v\n", err)
@@ -211,6 +235,8 @@ func main() {
 		isoPath:         isoPath,
 		installMethod:   installMethod,
 		answerFileURL:   answerFileURL,
+		graphicsType:    graphicsType,
+		bindAddr:        bindAddr,
 	}
 	rootDisk, storageDisk := opts.diskPaths()
 	diskPaths := []string{rootDisk, storageDisk}
@@ -233,14 +259,8 @@ func main() {
 		defer cancel()
 	}
 
-	var console *consoleWatcher
 	if attachConsole {
-		if !isInteractive() {
-			fmt.Fprintln(os.Stderr, "createvm: warning: --attach-console requires an interactive terminal; skipping")
-		} else {
-			console = startConsoleWatcher(ctx, name, 5*time.Second)
-			defer console.Stop()
-		}
+		printDisplayInfo(ctx, name, 5*time.Second)
 	}
 
 	if err := runInstall(ctx, srv, installCmd); err != nil {
@@ -249,10 +269,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := verifyDomainShutOff(name); err != nil {
-		destroyAndUndefine(name, diskPaths)
-		fmt.Fprintf(os.Stderr, "createvm: installation did not complete successfully: %v\n", err)
-		os.Exit(1)
+	// virt-install's own exit code (with --wait -1) is the authoritative
+	// signal that installation completed; it already handles both
+	// "poweroff"-ending kickstarts (domain ends up "shut off") and
+	// "reboot"-ending ones (virt-install restarts the domain into the
+	// freshly-installed OS, leaving it "running" -- also success). Report
+	// the resulting state for visibility only; never treat either state as
+	// a failure requiring cleanup.
+	if state, err := domainState(name); err == nil {
+		fmt.Printf("Domain %q is now in state %q\n", name, state)
 	}
 
 	fmt.Println("VM installation completed")
